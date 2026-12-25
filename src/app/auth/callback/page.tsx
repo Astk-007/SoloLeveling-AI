@@ -2,45 +2,25 @@
 
 import { useEffect, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { createClient } from '@/lib/supabase/client'
 import { Loader2 } from 'lucide-react'
 import { safeRedirect } from '@/lib/redirect'
 
 function AuthCallbackContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const code = searchParams.get('code')
-  const next = searchParams.get('next') || '/dashboard'
   const errorParam = searchParams.get('error_description') || searchParams.get('error')
+  const next = searchParams.get('next') || '/dashboard'
 
   useEffect(() => {
-    async function handleCallback() {
-      const supabase = createClient()
-      if (errorParam) {
-        router.replace('/auth/signin?error=Authentication%20could%20not%20be%20completed.')
-        return
-      }
-      if (code) {
-        const { error } = await supabase.auth.exchangeCodeForSession(code)
-        if (error) {
-          const message = error.message.toLowerCase().includes('expired')
-            ? 'This authentication link has expired.'
-            : 'Invalid or expired authentication link.'
-          router.replace(`/auth/signin?error=${encodeURIComponent(message)}`)
-          return
-        }
-      }
-      const { data: { session } } = await supabase.auth.getSession()
-      if (!session) {
-        router.replace('/auth/signin?error=Authentication%20could%20not%20be%20confirmed.')
-        return
-      }
-      router.push(safeRedirect(next))
-      router.refresh()
+    if (errorParam) {
+      router.replace('/auth/signin?error=Authentication could not be completed.')
+      return
     }
-
-    handleCallback()
-  }, [code, next, errorParam, router])
+    // In local auth mode, there is no OAuth callback flow.
+    // If the user reached this page, they either have an active session or not.
+    router.replace(safeRedirect(next))
+    router.refresh()
+  }, [next, errorParam, router])
 
   return (
     <div className="min-h-screen flex items-center justify-center">

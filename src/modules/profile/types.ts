@@ -142,7 +142,7 @@ export const TimeStringSchema = z.string().regex(
 
 // Hunter Profile (full)
 export const HunterProfileSchema = z.object({
-  id: z.string().uuid(),
+  id: z.string(),
   hunter_name: z.string().min(1).max(50),
   age: z.number().int().min(18),
   sex: BiologicalSexSchema.optional().nullable(),
@@ -178,8 +178,8 @@ export const HunterProfileSchema = z.object({
   movements_to_avoid: z.array(z.string()).optional().nullable(),
   professional_restrictions: z.array(z.string()).optional().nullable(),
   personal_dev_goals: z.array(PersonalDevGoalSchema).optional().nullable(),
-  created_at: z.string().datetime({ offset: true }),
-  updated_at: z.string().datetime({ offset: true }),
+  created_at: z.string(),
+  updated_at: z.string(),
 })
 export type HunterProfile = z.infer<typeof HunterProfileSchema>
 

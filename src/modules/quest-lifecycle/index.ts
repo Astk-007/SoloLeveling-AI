@@ -1,6 +1,27 @@
-// Quest Lifecycle Module - Placeholder
-// Full implementation includes: state machine, XP ledger, session logging, adaptations
-export const QuestLifecycleModule = {
-  name: 'quest-lifecycle',
-  version: '0.1.0',
-}
+export * from './types'
+export {
+  canTransition,
+  acceptQuest,
+  startQuest,
+  completeQuest,
+  skipQuest,
+  expireStaleQuests,
+  startSessionLog,
+  updateSessionLog,
+  completeSessionLog,
+  pauseSessionLog,
+  resumeSessionLog,
+  stopSessionLog,
+  getSessionLog,
+  getSessionLogsForQuest,
+  getSessionLogsForHunter,
+  awardXP,
+  getTotalXP,
+  getLevelProgress,
+  getXPHistory,
+  getQuestHistory,
+  getSessionStats,
+  adaptVariantForFeedback,
+  recordAdaptationDecision,
+  QuestLifecycleModule,
+} from './service'

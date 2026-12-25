@@ -1,11 +1,17 @@
-import { createClient } from '@/lib/supabase/server'
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { checkRateLimit, publicError } from '@/lib/auth-security'
+import { getDb, runMigrations } from '@/lib/db'
+import { createUser, ensureHunterProfile, createSession } from '@/lib/auth'
+
+const SESSION_COOKIE_NAME = 'ascension_session'
 
 const signUpSchema = z.object({
   email: z.string().email(),
-  password: z.string().min(8, 'Password must be at least 8 characters'),
+  password: z
+    .string()
+    .min(8, 'Password must be at least 8 characters')
+    .max(128, 'Password is too long'),
   hunterName: z.string().min(1, 'Hunter name is required').max(50),
   age: z.number().int().min(18, 'Must be 18 or older').max(120, 'Enter a valid age'),
 })
@@ -16,63 +22,39 @@ export async function POST(request: NextRequest) {
       return publicError('RATE_LIMITED', 'Too many attempts. Please try again later.', 429, request)
     }
     const body = await request.json()
-    const { email, password, hunterName, age } = signUpSchema.parse(body)
+    const { email, password, hunterName } = signUpSchema.parse(body)
 
-    const supabase = await createClient()
+    const db = getDb()
+    runMigrations(db)
 
-    const { data, error } = await supabase.auth.signUp({
+    const { userId } = await createUser(db, {
       email,
       password,
-      options: {
-        data: {
-          hunter_name: hunterName,
-          age,
-        },
-        emailRedirectTo: `${process.env.NEXT_PUBLIC_APP_URL}/auth/callback`,
-      },
+      hunterName,
     })
 
-    if (error) {
-      console.warn('Signup rejected', {
-        code: error.code,
-        status: error.status,
-        message: error.message,
-      })
-      const message = error.message.toLowerCase()
-      if (message.includes('already') || message.includes('registered')) {
-        return publicError('EMAIL_ALREADY_REGISTERED', 'An account with this email already exists.', 400, request)
-      }
-      if (message.includes('password')) {
-        return publicError('WEAK_PASSWORD', 'Use a stronger password with at least 8 characters.', 400, request)
-      }
-      if (message.includes('rate limit') || message.includes('after') && message.includes('seconds')) {
-        return publicError('RATE_LIMITED', 'Too many signup attempts. Please wait and try again.', 429, request)
-      }
-      if (message.includes('signups not allowed') || message.includes('signup is disabled')) {
-        return publicError('SIGNUP_DISABLED', 'Account creation is disabled for this project.', 403, request)
-      }
-      if (message.includes('redirect') || message.includes('url')) {
-        return publicError('AUTH_CONFIGURATION', 'Account confirmation URL is not configured correctly.', 400, request)
-      }
-      if (message.includes('fetch failed') || error.status === 0) {
-        return publicError(
-          'AUTH_SERVICE_UNAVAILABLE',
-          'Authentication service is unavailable. Confirm that the Supabase project URL is valid.',
-          503,
-          request
-        )
-      }
-      return publicError('SIGNUP_REJECTED', 'Unable to create account with those details.', 400, request)
-    }
+    // Ensure a hunter_profiles row exists for the new user
+    ensureHunterProfile(db, userId, hunterName)
 
-    if (data.user && !data.session) {
-      return NextResponse.json({ success: true, data: { confirmationRequired: true } })
-    }
+    // Auto-sign in the new user by creating a session
+    const { token } = createSession(db, userId)
 
-    return NextResponse.json({ success: true })
+    const response = NextResponse.json({ success: true, data: { userId } })
+    response.cookies.set(SESSION_COOKIE_NAME, token, {
+      httpOnly: true,
+      path: '/',
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      maxAge: 30 * 24 * 60 * 60, // 30 days
+    })
+    return response
   } catch (error) {
     if (error instanceof z.ZodError) {
       return publicError('INVALID_INPUT', error.issues[0].message, 400, request)
+    }
+
+    if (error instanceof Error && (error as { code?: string }).code === 'EMAIL_ALREADY_REGISTERED') {
+      return publicError('EMAIL_ALREADY_REGISTERED', 'An account with this email already exists.', 400, request)
     }
 
     console.error('Signup route failed', error)

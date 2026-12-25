@@ -1,44 +1,23 @@
-import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { safeRedirect } from './lib/redirect'
 
+const SESSION_COOKIE_NAME = 'ascension_session'
+
 export async function middleware(request: NextRequest) {
-  let supabaseResponse = NextResponse.next({
-    request,
-  })
+  const token = request.cookies.get(SESSION_COOKIE_NAME)?.value
 
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      cookies: {
-        getAll() {
-          return request.cookies.getAll()
-        },
-        setAll(cookiesToSet) {
-          cookiesToSet.forEach(({ name, value }) =>
-            request.cookies.set(name, value)
-          )
-          supabaseResponse = NextResponse.next({
-            request,
-          })
-          cookiesToSet.forEach(({ name, value, options }) =>
-            supabaseResponse.cookies.set(name, value, options)
-          )
-        },
-      },
-    }
-  )
-
-  // Refresh session if expired - required for Server Components
-  const { data: { user } } = await supabase.auth.getUser()
-  if (request.nextUrl.pathname.startsWith('/dashboard') && !user) {
+  // Protect /dashboard routes. Full session validation happens in server
+  // components and API routes (Node runtime, where better-sqlite3 works).
+  // Middleware runs in the edge runtime, which cannot load native modules.
+  if (request.nextUrl.pathname.startsWith('/dashboard') && !token) {
     const signInUrl = new URL('/auth/signin', request.url)
     signInUrl.searchParams.set('redirect', safeRedirect(request.nextUrl.pathname))
     return NextResponse.redirect(signInUrl)
   }
 
-  return supabaseResponse
+  return NextResponse.next({
+    request,
+  })
 }
 
 export const config = {

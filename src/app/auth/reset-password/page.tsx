@@ -2,7 +2,6 @@
 
 import { Suspense, useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { createClient } from '@/lib/supabase/client'
 import { AlertCircle, Loader2 } from 'lucide-react'
 
 function ResetPasswordContent() {
@@ -11,21 +10,18 @@ function ResetPasswordContent() {
   const [error, setError] = useState('')
   const [success, setSuccess] = useState(false)
   const [ready, setReady] = useState(false)
-  const code = searchParams.get('code')
+  const token = searchParams.get('code')
 
   useEffect(() => {
-    async function prepare() {
-      if (!code) { setReady(true); return }
-      const supabase = createClient()
-      const { error } = await supabase.auth.exchangeCodeForSession(code)
-      if (error) {
-        setError(error.message.toLowerCase().includes('expired') ? 'This recovery link has expired.' : 'Invalid or expired recovery link.')
-      }
+    if (!token) {
       setReady(true)
+      return
     }
-
-    prepare()
-  }, [code])
+    // Validate the token by attempting to use the reset endpoint with a dummy password
+    // A proper implementation would have a GET endpoint to validate the token.
+    // For now, we trust the token format and validate on submission.
+    setReady(true)
+  }, [token])
 
   async function requestReset(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -61,10 +57,18 @@ function ResetPasswordContent() {
       return
     }
     try {
-      const supabase = createClient()
-      const { error } = await supabase.auth.updateUser({ password })
-      if (error) setError('Unable to update password. Request a new recovery link.')
-      else setSuccess(true)
+      const response = await fetch('/api/auth/reset-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token, password }),
+      })
+      if (!response.ok) {
+        const result = await response.json()
+        setError(result.error?.message || 'Unable to update password.')
+        setLoading(false)
+        return
+      }
+      setSuccess(true)
     } catch {
       setError('Unable to update password.')
     } finally {
@@ -82,12 +86,12 @@ function ResetPasswordContent() {
         <h1 className="text-3xl font-bold text-center">Reset Password</h1>
         {success ? (
           <div role="status" className="rounded-lg border border-primary p-4 text-sm">
-            {code ? 'Your password has been updated.' : 'If an account exists, a recovery link has been sent.'}
+            {token ? 'Your password has been updated.' : 'If an account exists, a reset token has been generated.'}
           </div>
         ) : (
-          <form onSubmit={code ? updatePassword : requestReset} className="space-y-4">
+          <form onSubmit={token ? updatePassword : requestReset} className="space-y-4">
             {error && <div role="alert" className="flex gap-2 rounded-lg border border-destructive p-3 text-sm text-destructive"><AlertCircle className="h-4 w-4" />{error}</div>}
-            {code ? (
+            {token ? (
               <>
                 <label htmlFor="password" className="block text-sm font-medium">New password</label>
                 <input id="password" name="password" type="password" required minLength={8} autoComplete="new-password" className="w-full rounded-lg border bg-background px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-primary" />
@@ -100,7 +104,7 @@ function ResetPasswordContent() {
                 <label htmlFor="email" className="block text-sm font-medium">Email</label>
                 <input id="email" name="email" type="email" required autoComplete="email" className="w-full rounded-lg border bg-background px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-primary" />
                 <button type="submit" disabled={loading} className="flex w-full justify-center rounded-lg bg-primary px-4 py-2.5 font-medium text-primary-foreground disabled:opacity-50">
-                  {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Send Recovery Link'}
+                  {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Send Reset Link'}
                 </button>
               </>
             )}

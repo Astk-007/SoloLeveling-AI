@@ -1,5 +1,4 @@
-// Database types generated from Supabase schema
-// Run: supabase gen types typescript --local > src/types/database.ts
+// Database type definitions for the local-first SQLite schema
 
 export type Json =
   | string

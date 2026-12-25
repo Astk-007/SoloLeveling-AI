@@ -22,3 +22,14 @@ yarn-error.log*
 # OS files
 .DS_Store
 Thumbs.db
+
+# SQLite databases
+data/
+*.db
+*.db-shm
+*.db-wal
+
+# Temporary debug files
+tmp_*
+*_debug.*
+tmp_debug.spec.ts
